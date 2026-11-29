@@ -148,6 +148,8 @@ function migrate(PDO $db): void {
     );
     CREATE INDEX IF NOT EXISTS idx_dealers_gov ON dealers(governorate);
     CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS rate_hits (k TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_rate_hits ON rate_hits(k, at);
     CREATE TABLE IF NOT EXISTS order_attempts (ip TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
     CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
@@ -329,8 +331,6 @@ function migrate(PDO $db): void {
     visits_migrate($db);
     monitor_migrate($db);
     // one-time import of the 2026 price list (does nothing once done)
-    require_once __DIR__ . '/seed_pricelist.php';
-    seed_pricelist_2026($db);
 }
 
 function session_boot(): void {
@@ -374,9 +374,28 @@ function body(): array {
     if (($_SERVER['HTTP_X_HOMEX'] ?? '') !== '1') throw new ApiError('طلب غير صالح', 403);
     static $cached = null;
     if ($cached !== null) return $cached;
-    $raw = file_get_contents('php://input') ?: '';
-    $data = json_decode($raw, true);
+    $raw = file_get_contents('php://input', false, null, 0, 600_001) ?: '';
+    if (strlen($raw) > 600_000) throw new ApiError('الطلب كبير أوي', 413);
+    $data = json_decode($raw, true, 32);
     return $cached = (is_array($data) ? $data : []);
+}
+
+/** At most $max of this action per visitor address per $window seconds (429 with a clear message otherwise). */
+function rate_limit(string $action, int $max, int $window): void {
+    $db = db();
+    $ip = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '');
+    $k = $action . '|' . substr(hash('sha256', $ip . '|' . visit_salt()), 0, 20);
+    $now = time();
+    if (random_int(1, 50) === 1) $db->prepare('DELETE FROM rate_hits WHERE at < ?')->execute([$now - 86400]);
+    $st = $db->prepare('SELECT COUNT(*) FROM rate_hits WHERE k = ? AND at > ?');
+    $st->execute([$k, $now - $window]);
+    $n = (int)$st->fetchColumn();
+    $st->closeCursor();
+    if ($n >= $max) {
+        app_log('warning', 'server', 'كتير أوي من نفس الجهاز: ' . $action, ['limit' => "$max / {$window}s"]);
+        throw new ApiError('محاولات كتير ورا بعض، استنى شوية وجرّب تاني', 429);
+    }
+    $db->prepare('INSERT INTO rate_hits (k, at) VALUES (?, ?)')->execute([$k, $now]);
 }
 
 function str($v, int $max = 2000): string { return mb_substr(trim((string)($v ?? '')), 0, $max); }

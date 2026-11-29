@@ -23,11 +23,11 @@ try {
         /* ---------- public ---------- */
         case 'GET settings':   $d = public_settings(); pagecache_json('settings', $d); ok($d); break;
         case 'GET catalog':    $d = catalog(); pagecache_json('catalog', $d); ok($d); break;
-        case 'POST order':     ok(create_order(body())); break;
+        case 'POST order':     rate_limit('order', 30, 3600); ok(create_order(body())); break;
         case 'GET img':        serve_image($_GET['f'] ?? ''); break;
         case 'GET dealers':    ok(dealers_public()); break;
         case 'GET review-form': ok(review_form((string)($_GET['code'] ?? ''), (string)($_GET['t'] ?? ''))); break;
-        case 'POST review':    ok(review_submit(body())); break;
+        case 'POST review':    rate_limit('review', 10, 3600); ok(review_submit(body())); break;
         case 'GET reviews':    ok(product_reviews((int)($_GET['product'] ?? 0))); break;
         case 'GET order-view': ok(order_view((string)($_GET['code'] ?? ''), (string)($_GET['t'] ?? ''))); break;
         case 'POST paymob-callback': ok(paymob_callback()); break;
@@ -36,11 +36,11 @@ try {
         case 'POST kashier-webhook': ok(kashier_webhook()); break;
         case 'GET fawry-return': fawry_return(); break;
         case 'POST fawry-callback': ok(fawry_callback()); break;
-        case 'POST coupon-check': ok(coupon_check(body())); break;
-        case 'POST cart-save':  ok(cart_save(body())); break;
-        case 'POST dealer-click': ok(dealer_click(body())); break;
+        case 'POST coupon-check': rate_limit('coupon', 30, 600); ok(coupon_check(body())); break;
+        case 'POST cart-save':  rate_limit('cart', 150, 3600); ok(cart_save(body())); break;
+        case 'POST dealer-click': rate_limit('dealer', 60, 3600); ok(dealer_click(body())); break;
         case 'POST return-lookup': ok(returns_lookup(body())); break;
-        case 'POST registry':      ok(registry_create(body())); break;
+        case 'POST registry':      rate_limit('registry', 6, 3600); ok(registry_create(body())); break;
         case 'GET registry':       ok(registry_get($_GET)); break;
         case 'POST registry/update': ok(registry_update(body())); break;
         case 'POST return-request': ok(returns_submit()); break;
@@ -50,10 +50,10 @@ try {
 
         /* ---------- auth ---------- */
         case 'GET me':         ok(me()); break;
-        case 'POST setup':     ok(setup_first_admin(body())); break;
+        case 'POST setup':     rate_limit('setup', 5, 3600); ok(setup_first_admin(body())); break;
         case 'POST login':     ok(login(body())); break;
         case 'POST logout':    logout(); ok(true); break;
-        case 'POST password':  ok(change_own_password(body())); break;
+        case 'POST password':  rate_limit('password', 10, 3600); ok(change_own_password(body())); break;
 
         /* ---------- barcode station (/codes/) — its own login ---------- */
         case 'GET station/me':          ok(station_me()); break;
@@ -91,6 +91,7 @@ try {
         case 'POST admin/coupon-delete': need('owner'); ok(delete_coupon((int)(body()['id'] ?? 0))); break;
         case 'GET admin/carts':        need(); ok(carts_admin($_GET)); break;
         case 'GET admin/visitors':     need(); ok(admin_visitors($_GET)); break;
+        case 'GET admin/return-photo': need(); returns_photo((string)($_GET['f'] ?? '')); break;
         case 'GET admin/health':       need_station_admin(); ok(admin_health($_GET)); break;
         case 'POST admin/cart':        need(); ok(cart_update(body())); break;
         case 'GET admin/orders-pulse': need(); ok(orders_pulse()); break;

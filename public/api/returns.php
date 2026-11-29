@@ -33,6 +33,44 @@ function returns_migrate(PDO $db): void {
     CREATE INDEX IF NOT EXISTS idx_returns_order ON return_requests(order_id);
     CREATE TABLE IF NOT EXISTS return_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     ");
+    returns_photos_private($db);
+}
+
+/** Customers' photos of their products are private: kept outside the public uploads and shown only to the dashboard. */
+function returns_private_dir(): string {
+    $d = data_dir() . '/private/returns';
+    if (!is_dir($d)) @mkdir($d, 0750, true);
+    return $d;
+}
+
+/** One-time move of photos sent before photos were private. */
+function returns_photos_private(PDO $db): void {
+    if (get_setting('returns_private_v1', '') !== '') return;
+    $rows = $db->query("SELECT id, images FROM return_requests WHERE images LIKE '%r=img&f=%'")->fetchAll();
+    foreach ($rows as $r) {
+        $imgs = json_decode((string)$r['images'], true) ?: [];
+        foreach ($imgs as &$u) {
+            if (preg_match('/r=img&f=([0-9]{8}-[a-f0-9]{12}\.(?:jpg|png|webp))$/', (string)$u, $m)) {
+                $from = data_dir() . '/uploads/' . $m[1];
+                if (is_file($from) && @rename($from, returns_private_dir() . '/' . $m[1])) $u = '/api/?r=admin/return-photo&f=' . $m[1];
+            }
+        }
+        unset($u);
+        $db->prepare('UPDATE return_requests SET images = ? WHERE id = ?')->execute([json_encode($imgs), $r['id']]);
+    }
+    $db->prepare("INSERT INTO settings (key, value) VALUES ('returns_private_v1', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")->execute([gmdate('c')]);
+}
+
+/** GET admin/return-photo: a return photo, for signed-in staff only. */
+function returns_photo(string $f): void {
+    if (!preg_match('/^[0-9]{8}-[a-f0-9]{12}\.(jpg|png|webp)$/', $f, $m)) { http_response_code(404); exit; }
+    $path = returns_private_dir() . "/$f";
+    if (!is_file($path)) { http_response_code(404); exit; }
+    header('Content-Type: ' . ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'][$m[1]]);
+    header('Cache-Control: private, max-age=3600');
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
+    exit;
 }
 
 /** Last 10 digits, so 01012345678, +201012345678 and 201012345678 all match. */
@@ -91,7 +129,7 @@ function returns_lookup(array $b): array {
     ];
 }
 
-/** Saves one uploaded photo (field name) like the dashboard uploader does → /api/?r=img&f=… */
+/** Saves one uploaded photo into the private folder → /api/?r=admin/return-photo&f=… (staff only) */
 function returns_save_photo(array $f): string {
     if ($f['error'] !== UPLOAD_ERR_OK) throw new ApiError('صورة من الصور متاخدتش، جرّب تاني');
     if ($f['size'] > 8 * 1024 * 1024) throw new ApiError('الصورة أكبر من 8 ميجا');
@@ -99,7 +137,7 @@ function returns_save_photo(array $f): string {
     $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
     if (!$ext) throw new ApiError('الصور لازم تكون JPG أو PNG أو WEBP');
     $name = date('Ymd') . '-' . bin2hex(random_bytes(6));
-    $path = data_dir() . "/uploads/$name.$ext";
+    $path = returns_private_dir() . "/$name.$ext";
     $saved = false;
     if (function_exists('imagecreatefromstring')) {
         $src = @imagecreatefromstring((string)file_get_contents($f['tmp_name']));
@@ -115,7 +153,7 @@ function returns_save_photo(array $f): string {
         $saved = $ext === 'png' ? imagepng($src, $path, 7) : ($ext === 'webp' ? imagewebp($src, $path, 82) : imagejpeg($src, $path, 84));
     }
     if (!$saved && !move_uploaded_file($f['tmp_name'], $path)) throw new ApiError('مقدرتش أحفظ الصورة');
-    return "/api/?r=img&f=$name.$ext";
+    return "/api/?r=admin/return-photo&f=$name.$ext";
 }
 
 /** Step 2 — multipart form: code, phone, type, items (JSON array of order item ids), reason, note, photos[] */
