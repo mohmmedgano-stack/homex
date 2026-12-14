@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import { LABEL_SIZES, printLabels, barcodeSvg, qrSvg, type LabelStyle } from './labels';
 import { api, money, thumb } from '../lib/api';
 import { ToastProvider, useToast, Button, Card, Field, Input, Select, Textarea, Toggle, Modal, Spinner, Empty } from '../admin/ui';
 import {
@@ -29,51 +29,17 @@ const clean = (v: string, max: number) => v.toUpperCase().replace(/[٠-٩]/g, (d
 const esc = (s: string) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const fmt = (n: number) => `${Math.round(n).toLocaleString('en-US')} ج.م`;
 
-/* ---------------------------- printing ---------------------------- */
-const LABEL_SIZES: Record<string, { label: string; w: number; h: number; sheet?: boolean }> = {
-  '40x25': { label: 'استيكر 40×25 مم', w: 40, h: 25 },
-  '50x30': { label: 'استيكر 50×30 مم', w: 50, h: 30 },
-  '60x40': { label: 'استيكر 60×40 مم', w: 60, h: 40 },
-  a4: { label: 'ورق A4 استيكر (24 في الصفحة)', w: 70, h: 37, sheet: true },
-};
-
-type Label = { code: string; name: string; price: number | null };
-
-/** Opens a print window with one QR label per entry. */
-async function printLabels(labels: Label[], size: string): Promise<boolean> {
-  const S = LABEL_SIZES[size] || LABEL_SIZES['40x25'];
-  // Open the window first (inside the click), then fill it — browsers block popups opened after an await
-  const w = window.open('', '_blank', 'width=640,height=720');
-  if (!w) return false;
-  w.document.write('<p style="font-family:Tahoma;padding:20px">بيجهّز الأكواد…</p>');
-  const svgs = new Map<string, string>();
-  for (const l of labels) {
-    if (!svgs.has(l.code)) svgs.set(l.code, await QRCode.toString(l.code, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }));
-  }
-  // QR + name/price on top, the code across the full width underneath (sized to fit, never wrapped)
-  const big = S.w >= 50;
-  const line = big ? 4.6 : 3.8; // mm for the code row
-  const qr = S.h - 3 - line; // mm
-  const codeFont = (code: string) => Math.min(big ? 10 : 8, (S.w - 3) / (code.length * 0.6 * 0.3528)).toFixed(2);
-  const html = labels.map((l) => `<div class="lb"><div class="q">${svgs.get(l.code)}</div><div class="t">
-      <div class="n">${esc(l.name)}</div>${l.price != null ? `<div class="p">${fmt(l.price)}</div>` : ''}
-    </div><div class="c" style="font-size:${codeFont(l.code)}pt">${esc(l.code)}</div></div>`).join('');
-  const page = S.sheet
-    ? `@page{size:A4;margin:8mm 5mm} body{display:grid;grid-template-columns:repeat(3,${S.w}mm);grid-auto-rows:${S.h}mm;justify-content:center}`
-    : `@page{size:${S.w}mm ${S.h}mm;margin:0} .lb{page-break-after:always;break-after:page}`;
-  w.document.open();
-  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أكواد QR</title><style>
-    *{box-sizing:border-box} body{margin:0;font-family:Tahoma,Arial,sans-serif;color:#000} ${page}
-    .lb{width:${S.w}mm;height:${S.h}mm;padding:1.5mm;display:grid;grid-template-columns:${qr}mm 1fr;grid-template-rows:${qr}mm ${line}mm;column-gap:1.5mm;overflow:hidden}
-    .q{width:${qr}mm;height:${qr}mm} .q svg{width:100%;height:100%;display:block}
-    .t{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:0.8mm;text-align:right;overflow:hidden}
-    .n{font-size:${big ? 9 : 7}pt;font-weight:bold;line-height:1.15;max-height:${big ? '4.6em' : '3.45em'};overflow:hidden}
-    .p{font-size:${big ? 11 : 8.5}pt;font-weight:bold;white-space:nowrap}
-    .c{grid-column:1 / -1;align-self:end;font-family:Consolas,'Courier New',monospace;font-weight:bold;direction:ltr;text-align:center;white-space:nowrap;line-height:1;letter-spacing:0}
-  </style></head><body>${html}<script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);
-  w.document.close();
-  return true;
-}
+/* ---------------------------- printing (src/codes/labels.ts) ---------------------------- */
+const STYLES: [LabelStyle, string][] = [['barcode', 'باركود خطوط'], ['qr', 'كود QR']];
+const StylePicker: React.FC<{ value: LabelStyle; onChange: (s: LabelStyle) => void }> = ({ value, onChange }) => (
+  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-shelf" role="radiogroup" aria-label="شكل الاستيكر">
+    {STYLES.map(([k, l]) => (
+      <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}
+        className={`h-10 rounded-lg text-sm font-bold cursor-pointer transition ${value === k ? 'bg-white text-ink shadow-sm' : 'text-steel'}`}>{l}</button>
+    ))}
+  </div>
+);
+const savedStyle = (): LabelStyle => (store.get('style', 'barcode') === 'qr' ? 'qr' : 'barcode');
 
 /* ---------------------------- app shell ---------------------------- */
 export const CodesApp: React.FC = () => (
@@ -250,6 +216,7 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
   const [showPrice, setShowPrice] = useState(() => store.get('price', '1') === '1');
   const [price, setPrice] = useState('');
   const [size, setSize] = useState(() => store.get('size', '40x25'));
+  const [style, setStyle] = useState<LabelStyle>(savedStyle);
   const [addStock, setAddStock] = useState(false);
   const [busy, setBusy] = useState(false);
   const p = d.products.find((x) => x.id === pid);
@@ -265,12 +232,12 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
     if (!p) return toast('اختار المنتج', 'err');
     if (!t) return toast('اختار التاجر', 'err');
     if (!model) return toast('اكتب رقم الموديل أو اضغط «رقم عشوائي»', 'err');
-    store.set('trader', String(t.id)); store.set('ver2', version); store.set('serial', serial ? '1' : '0'); store.set('price', showPrice ? '1' : '0'); store.set('size', size);
+    store.set('trader', String(t.id)); store.set('ver2', version); store.set('serial', serial ? '1' : '0'); store.set('price', showPrice ? '1' : '0'); store.set('size', size); store.set('style', style);
     setBusy(true);
     try {
       const r = await api.post('station/generate', { productId: p.id, traderId: t.id, version, model, qty, serial, price: showPrice ? price : null, addStock, saveModel: true });
       onDone({ products: r.products, codes: r.history });
-      const ok = await printLabels(r.codes.map((c: string) => ({ code: c, name: p.name, price: showPrice && price !== '' ? Number(price) : null })), size);
+      const ok = await printLabels(r.codes.map((c: string) => ({ code: c, name: p.name, price: showPrice && price !== '' ? Number(price) : null })), size, style);
       toast(ok ? `اتعمل ${qty} كود${addStock ? ` واتزوّدوا على المخزن (بقى ${r.stock})` : ''}` : 'الأكواد اتحفظت بس المتصفح منع نافذة الطباعة — اطبعها من «سجل الأكواد»', ok ? 'ok' : 'err');
       setAddStock(false);
     } catch (e: any) { toast(e.message, 'err'); }
@@ -279,7 +246,7 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
 
   return (
     <div className="grid lg:grid-cols-[1fr_320px] gap-4 items-start">
-      <Card title="طباعة أكواد QR">
+      <Card title="طباعة الأكواد">
         <div className="space-y-4">
           <Field label="المنتج"><ProductPicker products={d.products} value={pid} onChange={setPid} /></Field>
           {traders.length === 0 ? (
@@ -311,7 +278,10 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
                 <button type="button" onClick={() => setQty(Math.max(1, qty - 1))} className="w-11 h-full flex items-center justify-center" aria-label="قلّل"><Minus className="w-4 h-4" /></button>
               </div>
             </Field>
-            <Field label="مقاس الاستيكر">
+            <Field label="شكل الاستيكر" className="sm:col-span-2">
+              <StylePicker value={style} onChange={(v) => { setStyle(v); store.set('style', v); }} />
+            </Field>
+            <Field label="مقاس الاستيكر" hint={style === 'barcode' && size === '40x25' && sample.length > 10 ? 'الكود ده طويل على 40 مم: اختار 50×30 عشان السكانر يقراه من أول مرة' : undefined}>
               <Select value={size} onChange={(e) => setSize(e.target.value)}>
                 {Object.entries(LABEL_SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
@@ -332,7 +302,7 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
 
       <div className="space-y-3 lg:sticky lg:top-32">
         <Card title="شكل الكود">
-          <CodePreview code={sample} name={p?.name || 'اسم المنتج'} price={showPrice && price !== '' ? Number(price) : null} />
+          <CodePreview code={sample} name={p?.name || 'اسم المنتج'} price={showPrice && price !== '' ? Number(price) : null} style={style} size={size} />
           <p className="text-xs text-steel mt-3 leading-relaxed">
             الكود = حروف التاجر{version ? ' + السنة/الإصدار' : ''} + رقم الموديل{serial ? ' + مسلسل القطعة' : ''}، زي <span dir="ltr" className="font-mono font-bold text-ink">AM51201</span>. الكاشير في لوحة التحكم بيقرأه بالسكانر ويجيب المنتج على طول.
           </p>
@@ -343,11 +313,23 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
   );
 };
 
-const CodePreview: React.FC<{ code: string; name: string; price: number | null }> = ({ code, name, price }) => {
+const CodePreview: React.FC<{ code: string; name: string; price: number | null; style: LabelStyle; size: string }> = ({ code, name, price, style, size }) => {
   const [svg, setSvg] = useState('');
-  useEffect(() => { QRCode.toString(code, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }).then(setSvg).catch(() => setSvg('')); }, [code]);
+  useEffect(() => {
+    if (style === 'barcode') { try { setSvg(barcodeSvg(code)); } catch { setSvg(''); } }
+    else qrSvg(code).then(setSvg).catch(() => setSvg(''));
+  }, [code, style]);
+  const S = LABEL_SIZES[size] || LABEL_SIZES['40x25'];
+  const box = 'mx-auto w-full max-w-[280px] bg-white border-2 border-dashed border-line rounded-lg';
+  if (style === 'barcode') return (
+    <div className={`${box} px-4 py-3 flex flex-col justify-center gap-1.5`} style={{ aspectRatio: `${S.w}/${S.h}` }}>
+      {price != null && <div className="flex justify-between items-baseline gap-2 text-[10px] text-ink"><span className="truncate">{name}</span><b className="price shrink-0">{fmt(price)}</b></div>}
+      <div className="flex-1 min-h-0 max-h-20 [&_svg]:w-full [&_svg]:h-full" dangerouslySetInnerHTML={{ __html: svg }} />
+      <p dir="ltr" className="text-[17px] font-bold text-ink text-center whitespace-nowrap leading-none tracking-wide" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>{code}</p>
+    </div>
+  );
   return (
-    <div className="mx-auto w-full max-w-[280px] aspect-[40/25] bg-white border-2 border-dashed border-line rounded-lg p-2.5 flex flex-col gap-1.5">
+    <div className={`${box} p-2.5 flex flex-col gap-1.5`} style={{ aspectRatio: `${S.w}/${S.h}` }}>
       <div className="flex-1 min-h-0 flex gap-2.5">
         <div className="h-full aspect-square shrink-0 [&_svg]:w-full [&_svg]:h-full" dangerouslySetInnerHTML={{ __html: svg }} />
         <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
@@ -401,7 +383,7 @@ const StockPanel: React.FC<{ d: Data; onProducts: (p: Product[]) => void; onPrin
         <form onSubmit={lookup} className="flex gap-2">
           <label className="relative flex-1">
             <ScanLine className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-steel" />
-            <Input dir={scan ? 'ltr' : 'rtl'} value={scan} onChange={(e) => setScan(e.target.value)} placeholder="امسح كود QR أو اكتبه" className="pr-9 font-mono" />
+            <Input dir={scan ? 'ltr' : 'rtl'} value={scan} onChange={(e) => setScan(e.target.value)} placeholder="امسح الباركود أو الـQR أو اكتبه" className="pr-9 font-mono" />
           </label>
           <Button type="submit" variant="dark">اعرف المنتج</Button>
         </form>
@@ -609,6 +591,7 @@ const HistoryPanel: React.FC<{ d: Data }> = ({ d }) => {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Code[]>(d.codes);
   const [size, setSize] = useState(() => store.get('size', '40x25'));
+  const [style, setStyle] = useState<LabelStyle>(savedStyle);
   useEffect(() => {
     const t = setTimeout(() => { api.get<Code[]>('station/codes', { q }).then(setRows).catch((e) => toast(e.message, 'err')); }, 250);
     return () => clearTimeout(t);
@@ -618,7 +601,7 @@ const HistoryPanel: React.FC<{ d: Data }> = ({ d }) => {
     if (!n) return;
     try {
       await api.post('station/reprint', { id: c.id });
-      const ok = await printLabels(Array.from({ length: n }, () => ({ code: c.code, name: c.product, price: c.price })), size);
+      const ok = await printLabels(Array.from({ length: n }, () => ({ code: c.code, name: c.product, price: c.price })), size, style);
       if (!ok) toast('المتصفح منع نافذة الطباعة — اسمح بالـ popups للموقع', 'err');
     } catch (e: any) { toast(e.message, 'err'); }
   };
@@ -629,6 +612,9 @@ const HistoryPanel: React.FC<{ d: Data }> = ({ d }) => {
           <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-steel" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="دوّر بالكود أو المنتج أو التاجر" className="pr-9" />
         </label>
+        <Select value={style} onChange={(e) => { const v = e.target.value as LabelStyle; setStyle(v); store.set('style', v); }} className="w-auto" aria-label="شكل الاستيكر">
+          <option value="barcode">باركود خطوط</option><option value="qr">كود QR</option>
+        </Select>
         <Select value={size} onChange={(e) => { setSize(e.target.value); store.set('size', e.target.value); }} className="w-auto">
           {Object.entries(LABEL_SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </Select>
