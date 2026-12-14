@@ -233,6 +233,7 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
   const [made, setMade] = useState(() => store.get('made', '1') === '1');
   const [mdate, setMdate] = useState(() => todayCairo());
   const p = d.products.find((x) => x.id === pid);
+  const withPrice = showPrice && !made;   // HOMEX stickers: just the bars and the code, no name or price
   const t = traders.find((x) => String(x.id) === tid) || (traders.length === 1 ? traders[0] : undefined);
 
   useEffect(() => { setPid(preselect); }, [preselect]);
@@ -251,9 +252,9 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
     if (t) store.set('trader', String(t.id)); store.set('ver2', version); store.set('serial', serial ? '1' : '0'); store.set('price', showPrice ? '1' : '0'); store.set('size', size); store.set('style', style); store.set('made', made ? '1' : '0');
     setBusy(true);
     try {
-      const r = await api.post('station/generate', { productId: p.id, traderId: made ? 0 : t!.id, made, date: mdate, version, model, qty, serial, price: showPrice ? price : null, addStock, saveModel: true });
+      const r = await api.post('station/generate', { productId: p.id, traderId: made ? 0 : t!.id, made, date: mdate, version, model, qty, serial, price: withPrice ? price : null, addStock, saveModel: true });
       onDone({ products: r.products, codes: r.history });
-      const ok = await printLabels(r.codes.map((c: string) => ({ code: c, name: p.name, price: showPrice && price !== '' ? Number(price) : null })), size, style);
+      const ok = await printLabels(r.codes.map((c: string) => ({ code: c, name: p.name, price: withPrice && price !== '' ? Number(price) : null })), size, style);
       toast(ok ? `اتعمل ${qty} كود${addStock ? ` واتزوّدوا على المخزن (بقى ${r.stock})` : ''}` : 'الأكواد اتحفظت بس المتصفح منع نافذة الطباعة — اطبعها من «سجل الأكواد»', ok ? 'ok' : 'err');
       setAddStock(false);
     } catch (e: any) { toast(e.message, 'err'); }
@@ -320,8 +321,8 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
             </Field>
           </div>
           <div className="space-y-3 rounded-xl bg-shelf p-3">
-            <Toggle checked={showPrice} onChange={setShowPrice} label="اطبع السعر على الاستيكر" />
-            {showPrice && (
+            {!made && <Toggle checked={showPrice} onChange={setShowPrice} label="اطبع السعر على الاستيكر" />}
+            {withPrice && (
               <Field label="السعر اللي يتطبع (ج.م)" hint="بيتملى بسعر المنتج، وتقدر تغيّره للطبعة دي بس">
                 <Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} className="price" />
               </Field>
@@ -334,7 +335,7 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
 
       <div className="space-y-3 lg:sticky lg:top-32">
         <Card title="شكل الكود">
-          <CodePreview code={sample} name={p?.name || 'اسم المنتج'} price={showPrice && price !== '' ? Number(price) : null} style={style} size={size} />
+          <CodePreview code={sample} name={p?.name || 'اسم المنتج'} price={withPrice && price !== '' ? Number(price) : null} style={style} size={size} />
           <p className="text-xs text-steel mt-3 leading-relaxed">
             {made ? <>الكود = حرف السنة (A = 2027، B = 2028…) + الشهر رقمين + اليوم + موديل الصنف + ‎-HOMEX، زي الهاند بلندر <span dir="ltr" className="font-mono font-bold text-ink">A011HX-H1500-HOMEX</span> (1 يناير 2027).</> : <>الكود = حروف التاجر{version ? ' + السنة/الإصدار' : ''} + رقم الموديل{serial ? ' + مسلسل القطعة' : ''}، زي <span dir="ltr" className="font-mono font-bold text-ink">AM51201</span>. </>} الكاشير في لوحة التحكم بيقرأه بالسكانر ويجيب المنتج على طول.
           </p>
