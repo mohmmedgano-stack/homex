@@ -1012,7 +1012,7 @@ function save_product(array $b): array {
         db()->prepare('UPDATE products SET options = ? WHERE id = ?')->execute([json_encode($opts, JSON_UNESCAPED_UNICODE), $id]);
     }
     if (array_key_exists('modelNo', $b)) {
-        db()->prepare('UPDATE products SET model_no = ? WHERE id = ?')->execute([code_part((string)$b['modelNo'], 20), $id]);
+        db()->prepare('UPDATE products SET model_no = ? WHERE id = ?')->execute([code_part((string)$b['modelNo'], 20, true), $id]);
     }
     if (array_key_exists('sku', $b)) {
         $sku = str((string)$b['sku'], 60);
@@ -3376,9 +3376,11 @@ function actor_name(): string {
 }
 
 /** Upper-case letters/digits only — safe inside a code and for scanners. */
-function code_part(string $v, int $max): string {
+function code_part(string $v, int $max, bool $dash = false): string {
     $v = strtr($v, ['٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
-    return substr((string)preg_replace('/[^A-Z0-9]/', '', strtoupper($v)), 0, $max);
+    $v = (string)preg_replace($dash ? '/[^A-Z0-9-]/' : '/[^A-Z0-9]/', '', strtoupper($v));
+    if ($dash) $v = trim((string)preg_replace('/-+/', '-', $v), '-');
+    return substr($v, 0, $max);
 }
 
 function station_auth_row(): ?array {
@@ -3549,10 +3551,20 @@ function station_generate(array $b): array {
     $u = station_need();
     $p = act_row('SELECT * FROM products WHERE id = ?', [(int)($b['productId'] ?? 0)]);
     if (!$p) throw new ApiError('اختار المنتج', 404);
-    $t = act_row('SELECT * FROM code_traders WHERE id = ?', [(int)($b['traderId'] ?? 0)]);
+    $made = !empty($b['made']);   // our own manufactured goods: <year letter><MM><D><model>-HOMEX, e.g. A011HX-H1500-HOMEX
+    $t = $made ? ['id' => null, 'prefix' => '', 'name' => 'تصنيع HOMEX'] : act_row('SELECT * FROM code_traders WHERE id = ?', [(int)($b['traderId'] ?? 0)]);
     if (!$t) throw new ApiError('اختار التاجر');
     $version = code_part((string)($b['version'] ?? ''), 4);   // optional
-    $model = code_part((string)($b['model'] ?? ''), 20);
+    $mfg = '';
+    if ($made) {
+        $d = DateTime::createFromFormat('!Y-m-d', (string)($b['date'] ?? ''));
+        if (!$d) throw new ApiError('اختار تاريخ الصناعة');
+        $y = (int)$d->format('Y');
+        if ($y < 2026 || $y > 2052) throw new ApiError('سنة الصناعة لازم تكون من 2026 لـ 2052');
+        $mfg = ($y === 2026 ? 'Z' : chr(65 + $y - 2027)) . $d->format('m') . (int)$d->format('d');
+        $version = $mfg;
+    }
+    $model = code_part((string)($b['model'] ?? ''), 20, true);
     if ($model === '') throw new ApiError('اكتب رقم الموديل أو اضغط «رقم عشوائي»');
     $other = act_row('SELECT name FROM products WHERE model_no = ? AND id <> ? UNION ALL SELECT p.name FROM item_codes c JOIN products p ON p.id = c.product_id WHERE c.model = ? AND c.product_id <> ? LIMIT 1', [$model, $p['id'], $model, $p['id']]);
     if ($other) throw new ApiError("رقم الموديل {$model} متسجل لـ «{$other['name']}». اختار رقم تاني");
@@ -3560,7 +3572,7 @@ function station_generate(array $b): array {
     if ($qty < 1 || $qty > 500) throw new ApiError('عدد الاستيكرات من 1 لـ 500');
     $price = isset($b['price']) && $b['price'] !== '' && $b['price'] !== null ? max(0, num($b['price'])) : null;
     $serial = !empty($b['serial']);
-    $base = $t['prefix'] . ($version !== '' ? $version . '-' . $model : $model);
+    $base = $made ? $mfg . $model . '-HOMEX' : $t['prefix'] . ($version !== '' ? $version . '-' . $model : $model);
 
     // The same code must never point at two different products
     $clash = act_row('SELECT c.product_id, p.name FROM item_codes c LEFT JOIN products p ON p.id = c.product_id WHERE c.base = ? AND c.product_id <> ? LIMIT 1', [$base, $p['id']]);
@@ -3587,21 +3599,21 @@ function station_generate(array $b): array {
                 ->execute([$base, $base, $p['id'], $t['id'], $version, $model, $price, $qty, $now, $u['name']]);
             $codes = array_fill(0, $qty, $base);
         }
-        if (!empty($b['saveModel']) && $model !== code_part((string)$p['model_no'], 20)) {
+        if (!empty($b['saveModel']) && $model !== code_part((string)$p['model_no'], 20, true)) {
             $db->prepare('UPDATE products SET model_no = ? WHERE id = ?')->execute([$model, $p['id']]);
         }
         $stock = (int)$p['stock'];
         if (!empty($b['addStock'])) {
             $stock += $qty;
             $db->prepare("UPDATE products SET stock = ?, updated_at = datetime('now') WHERE id = ?")->execute([$stock, $p['id']]);
-            stock_move((int)$p['id'], $p['name'], $qty, $stock, 'restock', 'وارد من التاجر ' . $t['name'] . ' — كود ' . $base, $base, $u['name']);
+            stock_move((int)$p['id'], $p['name'], $qty, $stock, 'restock', ($made ? 'إنتاج HOMEX' : 'وارد من التاجر ' . $t['name']) . ' — كود ' . $base, $base, $u['name']);
         }
         $db->commit();
     } catch (Throwable $e) {
         $db->rollBack();
         throw $e;
     }
-    log_activity($u, 'station.print', "طبع {$qty} استيكر QR لـ «{$p['name']}» بالكود {$base}" . (!empty($b['addStock']) ? " وزوّد المخزن +{$qty} (بقى {$stock})" : ''), 'product', (string)$p['id']);
+    log_activity($u, 'station.print', "طبع {$qty} استيكر لـ «{$p['name']}» بالكود {$base}" . (!empty($b['addStock']) ? " وزوّد المخزن +{$qty} (بقى {$stock})" : ''), 'product', (string)$p['id']);
     return ['codes' => $codes, 'base' => $base, 'stock' => $stock, 'products' => station_products(), 'history' => station_codes([])];
 }
 
@@ -3630,7 +3642,7 @@ function station_reprint(array $b): array {
 function station_save_product(array $b): array {
     $u = station_need();
     $id = (int)($b['id'] ?? 0);
-    $mn = code_part((string)($b['modelNo'] ?? ''), 20);
+    $mn = code_part((string)($b['modelNo'] ?? ''), 20, true);
     if ($mn !== '' && ($other = act_row('SELECT name FROM products WHERE model_no = ? AND id <> ? UNION ALL SELECT p.name FROM item_codes c JOIN products p ON p.id = c.product_id WHERE c.model = ? AND c.product_id <> ? LIMIT 1', [$mn, $id, $mn, $id]))) {
         throw new ApiError("رقم الموديل {$mn} متسجل لـ «{$other['name']}». اختار رقم تاني");
     }

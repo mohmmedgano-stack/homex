@@ -26,6 +26,7 @@ const store = {
   set: (k: string, v: string) => { try { localStorage.setItem('homex_codes_' + k, v); } catch { /* private mode */ } },
 };
 const clean = (v: string, max: number) => v.toUpperCase().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^A-Z0-9]/g, '').slice(0, max);
+const cleanModel = (v: string) => v.toUpperCase().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^A-Z0-9-]/g, '').replace(/-+/g, '-').replace(/^-/, '').slice(0, 20);
 const esc = (s: string) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const fmt = (n: number) => `${Math.round(n).toLocaleString('en-US')} ج.م`;
 
@@ -39,6 +40,16 @@ const StylePicker: React.FC<{ value: LabelStyle; onChange: (s: LabelStyle) => vo
     ))}
   </div>
 );
+/** Manufacturing date → <year letter><MM><D>: 2027-01-01 → A011, 2027-10-15 → A1015 (2026 = Z). */
+const mfgCode = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return '';
+  const y = +m[1];
+  if (y < 2026 || y > 2052) return '';
+  return (y === 2026 ? 'Z' : String.fromCharCode(65 + y - 2027)) + m[2] + String(+m[3]);
+};
+const todayCairo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+
 const savedStyle = (): LabelStyle => (store.get('style', 'barcode') === 'qr' ? 'qr' : 'barcode');
 
 /* ---------------------------- app shell ---------------------------- */
@@ -198,7 +209,7 @@ const ModelInput: React.FC<{ value: string; onChange: (v: string) => void }> = (
   };
   return (
     <div className="flex gap-1.5">
-      <Input dir="ltr" value={value} onChange={(e) => onChange(clean(e.target.value, 20))} placeholder="51201" className="font-mono flex-1 min-w-0" />
+      <Input dir="ltr" value={value} onChange={(e) => onChange(cleanModel(e.target.value))} placeholder="HX-H1500" className="font-mono flex-1 min-w-0" />
       <Button type="button" variant="ghost" onClick={random} loading={busy} className="shrink-0 px-2.5" title="رقم عشوائي مش مستخدم"><Shuffle className="w-4 h-4" /> <span className="hidden sm:inline">عشوائي</span></Button>
     </div>
   );
@@ -219,23 +230,28 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
   const [style, setStyle] = useState<LabelStyle>(savedStyle);
   const [addStock, setAddStock] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState(() => store.get('made', '1') === '1');
+  const [mdate, setMdate] = useState(() => todayCairo());
   const p = d.products.find((x) => x.id === pid);
   const t = traders.find((x) => String(x.id) === tid) || (traders.length === 1 ? traders[0] : undefined);
 
   useEffect(() => { setPid(preselect); }, [preselect]);
+  // HOMEX codes are ~18 characters: 40 mm is too narrow for a 203 dpi printer to scan reliably
+  useEffect(() => { if (made && size === '40x25') setSize('50x30'); }, [made]);
   useEffect(() => { if (p) { setModel(p.modelNo || ''); setPrice(String(p.price || '')); } }, [pid]);
 
-  const base = `${t?.prefix || '??'}${version ? `${version}-` : ''}${model || '51201'}`;
+  const base = made ? `${mfgCode(mdate)}${(model || 'HX-H1500').replace(/-$/, '')}-HOMEX` : `${t?.prefix || '??'}${version ? `${version}-` : ''}${model || '51201'}`;
   const sample = serial ? `${base}-001` : base;
 
   const go = async () => {
     if (!p) return toast('اختار المنتج', 'err');
-    if (!t) return toast('اختار التاجر', 'err');
+    if (!made && !t) return toast('اختار التاجر', 'err');
+    if (made && !mfgCode(mdate)) return toast('اختار تاريخ الصناعة (من 2026 لـ 2052)', 'err');
     if (!model) return toast('اكتب رقم الموديل أو اضغط «رقم عشوائي»', 'err');
-    store.set('trader', String(t.id)); store.set('ver2', version); store.set('serial', serial ? '1' : '0'); store.set('price', showPrice ? '1' : '0'); store.set('size', size); store.set('style', style);
+    if (t) store.set('trader', String(t.id)); store.set('ver2', version); store.set('serial', serial ? '1' : '0'); store.set('price', showPrice ? '1' : '0'); store.set('size', size); store.set('style', style); store.set('made', made ? '1' : '0');
     setBusy(true);
     try {
-      const r = await api.post('station/generate', { productId: p.id, traderId: t.id, version, model, qty, serial, price: showPrice ? price : null, addStock, saveModel: true });
+      const r = await api.post('station/generate', { productId: p.id, traderId: made ? 0 : t!.id, made, date: mdate, version, model, qty, serial, price: showPrice ? price : null, addStock, saveModel: true });
       onDone({ products: r.products, codes: r.history });
       const ok = await printLabels(r.codes.map((c: string) => ({ code: c, name: p.name, price: showPrice && price !== '' ? Number(price) : null })), size, style);
       toast(ok ? `اتعمل ${qty} كود${addStock ? ` واتزوّدوا على المخزن (بقى ${r.stock})` : ''}` : 'الأكواد اتحفظت بس المتصفح منع نافذة الطباعة — اطبعها من «سجل الأكواد»', ok ? 'ok' : 'err');
@@ -249,7 +265,23 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
       <Card title="طباعة الأكواد">
         <div className="space-y-4">
           <Field label="المنتج"><ProductPicker products={d.products} value={pid} onChange={setPid} /></Field>
-          {traders.length === 0 ? (
+          <Field label="نوع البضاعة">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-shelf" role="radiogroup" aria-label="نوع البضاعة">
+              {([[true, 'منتجاتنا (HOMEX)'], [false, 'بضاعة تاجر']] as const).map(([v, l]) => (
+                <button key={l} type="button" role="radio" aria-checked={made === v} onClick={() => setMade(v)} className={`h-10 rounded-lg text-sm font-bold cursor-pointer transition ${made === v ? 'bg-white text-ink shadow-sm' : 'text-steel'}`}>{l}</button>
+              ))}
+            </div>
+          </Field>
+          {made ? (
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label="رقم الموديل بتاع الصنف" hint={p?.modelNo ? 'متسجل مع المنتج' : 'بيتحفظ مع المنتج ويطلع لوحده المرة الجاية'}>
+                <ModelInput value={model} onChange={setModel} />
+              </Field>
+              <Field label="تاريخ الصناعة" hint={mfgCode(mdate) ? `السنة ${mdate.slice(0, 4)} = حرف ${mfgCode(mdate)[0]} — الكود: ${mfgCode(mdate)}` : 'من 2026 لـ 2052'}>
+                <Input type="date" dir="ltr" value={mdate} onChange={(e) => setMdate(e.target.value)} min="2026-01-01" max="2052-12-31" />
+              </Field>
+            </div>
+          ) : traders.length === 0 ? (
             <div className="rounded-xl bg-gold/10 border border-gold/40 p-3 flex flex-wrap items-center gap-3 text-sm">
               <span className="flex-1 min-w-[180px]">ضيف التجار الأول وحدد لكل تاجر حرف أو حرفين.</span>
               <Button className="h-9" onClick={goTraders}><Plus className="w-4 h-4" /> ضيف تاجر</Button>
@@ -304,10 +336,10 @@ const PrintPanel: React.FC<{ d: Data; preselect: string; onDone: (x: Partial<Dat
         <Card title="شكل الكود">
           <CodePreview code={sample} name={p?.name || 'اسم المنتج'} price={showPrice && price !== '' ? Number(price) : null} style={style} size={size} />
           <p className="text-xs text-steel mt-3 leading-relaxed">
-            الكود = حروف التاجر{version ? ' + السنة/الإصدار' : ''} + رقم الموديل{serial ? ' + مسلسل القطعة' : ''}، زي <span dir="ltr" className="font-mono font-bold text-ink">AM51201</span>. الكاشير في لوحة التحكم بيقرأه بالسكانر ويجيب المنتج على طول.
+            {made ? <>الكود = حرف السنة (A = 2027، B = 2028…) + الشهر رقمين + اليوم + موديل الصنف + ‎-HOMEX، زي الهاند بلندر <span dir="ltr" className="font-mono font-bold text-ink">A011HX-H1500-HOMEX</span> (1 يناير 2027).</> : <>الكود = حروف التاجر{version ? ' + السنة/الإصدار' : ''} + رقم الموديل{serial ? ' + مسلسل القطعة' : ''}، زي <span dir="ltr" className="font-mono font-bold text-ink">AM51201</span>. </>} الكاشير في لوحة التحكم بيقرأه بالسكانر ويجيب المنتج على طول.
           </p>
         </Card>
-        <Button onClick={go} loading={busy} disabled={!p || !t} className="w-full h-12 text-base"><Printer className="w-5 h-5" /> اطبع {qty} استيكر</Button>
+        <Button onClick={go} loading={busy} disabled={!p || (!made && !t)} className="w-full h-12 text-base"><Printer className="w-5 h-5" /> اطبع {qty} استيكر</Button>
       </div>
     </div>
   );
