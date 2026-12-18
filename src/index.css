@@ -215,3 +215,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* Admin: page background matches the backdrop's darkest corner, so nothing white shows at the edges */
 html:has(.ag) { background: #6e3b2c; }
 html:has(.ag) body { background: #6e3b2c; }
+
+/* Top bar promises: each one slides up into place */
+.topbar-msg { animation: topbar-in .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes topbar-in { from { transform: translateY(70%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .topbar-msg { animation: none; } }

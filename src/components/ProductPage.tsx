@@ -445,6 +445,12 @@ const PhoneProduct: React.FC<{
           {p.hasDiscount && <span className="price text-lg text-steel line-through">{p.before!.toLocaleString('en-US')}</span>}
           {p.hasDiscount && <span className="bg-sale text-white text-[13px] font-bold px-2 py-1 rounded-md">خصم {p.pct}%</span>}
         </div>
+        {/* Why it's safe to order, right where they decide */}
+        <ul className="mt-3 flex flex-wrap gap-1.5 text-[12.5px] font-bold text-ink">
+          <li className="inline-flex items-center gap-1.5 rounded-full bg-gold/15 px-2.5 h-8"><ShieldCheck className="w-4 h-4 text-gold-deep" /> ضمان</li>
+          <li className="inline-flex items-center gap-1.5 rounded-full bg-ink/5 px-2.5 h-8"><Truck className="w-4 h-4" /> شحن لكل مصر</li>
+          <li className="inline-flex items-center gap-1.5 rounded-full bg-sale/10 px-2.5 h-8"><RotateCcw className="w-4 h-4 text-sale" /> استبدال لو فيه عيب</li>
+        </ul>
         {p.reviews && p.reviews.count > 0 && (
           <a href="#reviews" className="mt-3 flex items-center gap-2 text-sm text-steel">
             <span className="inline-flex" dir="ltr">{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={`w-4 h-4 ${i <= Math.round(p.reviews!.avg) ? 'fill-ink text-ink' : 'text-line'}`} />)}</span>

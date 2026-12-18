@@ -5,7 +5,32 @@ import { LogoMotion } from './fx/LogoMotion';
 import { SmartSearch } from './SmartSearch';
 import { useStore } from '../context/StoreContext';
 import { closeProductPage } from '../lib/nav';
-import { ShoppingCart, Heart, ArrowLeftRight, Search, ShieldCheck, X, Menu, Phone, Truck, ChevronDown, LayoutGrid } from 'lucide-react';
+import { ShoppingCart, Heart, ArrowLeftRight, Search, ShieldCheck, X, Menu, Phone, Truck, ChevronDown, LayoutGrid, Wrench, RotateCcw } from 'lucide-react';
+
+/** The promises (delivery, warranty, service centres, exchange) take turns in the thin top bar instead of a big block on the homepage. */
+const TopBarTicker: React.FC<{ first?: string }> = ({ first }) => {
+  const msgs = React.useMemo(() => [
+    { Icon: Truck, t: first || 'شحن لكل محافظات مصر' },
+    { Icon: Truck, t: 'توصيل لحد البيت والدفع عند الاستلام' },
+    { Icon: ShieldCheck, t: 'ضمان على كل جهاز، مدته مكتوبة على المنتج' },
+    { Icon: Wrench, t: 'مراكز صيانة معتمدة في محافظات مصر' },
+    { Icon: RotateCcw, t: 'استبدال سهل لو فيه عيب صناعة' },
+  ], [first]);
+  const [i, setI] = React.useState(0);
+  React.useEffect(() => {
+    const id = setInterval(() => setI((v) => (v + 1) % msgs.length), 3500);
+    return () => clearInterval(id);
+  }, [msgs.length]);
+  const { Icon, t } = msgs[i];
+  return (
+    <span className="relative flex-1 min-w-0 h-9 overflow-hidden" aria-live="off">
+      <span key={i} className="topbar-msg absolute inset-0 flex items-center gap-2">
+        <Icon className="w-4 h-4 text-gold-hi shrink-0" />
+        <span className="truncate">{t}</span>
+      </span>
+    </span>
+  );
+};
 
 export const Navbar: React.FC = () => {
   const {
@@ -99,10 +124,7 @@ export const Navbar: React.FC = () => {
       {/* Top bar */}
       <div className="bg-ink-deep text-white/85 text-xs sm:text-[13px]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4">
-          <span className="flex items-center gap-2 truncate">
-            <Truck className="w-4 h-4 text-gold-hi shrink-0" />
-            <span className="truncate">{settings.top_bar_text}</span>
-          </span>
+          <TopBarTicker first={settings.top_bar_text} />
           {settings.phone && (
             <a href={`tel:${settings.phone}`} className="flex items-center gap-1.5 font-bold text-gold-hi shrink-0">
               <Phone className="w-4 h-4" />

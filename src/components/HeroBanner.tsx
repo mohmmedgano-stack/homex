@@ -45,30 +45,6 @@ export const HeroBanner: React.FC = () => {
       {slides.length > 0 && <Slider slides={slides} />}
 
 
-      {/* Service strip */}
-      <div data-reveal className="grid grid-cols-2 lg:grid-cols-4 bg-white rounded-2xl border border-line divide-line [&>*]:border-line">
-        {[
-          { Icon: Wrench, t: 'مراكز صيانة معتمدة', s: 'في محافظات مصر', c: 'text-save bg-save/10' },
-          { Icon: Truck, t: 'توصيل لحد البيت', s: 'لكل المحافظات', c: 'text-ink bg-ink/5' },
-          { Icon: ShieldCheck, t: 'ضمان على كل جهاز', s: 'مدته مكتوبة على كل منتج', c: 'text-gold-deep bg-gold/15' },
-          { Icon: RotateCcw, t: 'استبدال سهل', s: 'لو فيه عيب صناعة', c: 'text-sale bg-sale/10' },
-        ].map(({ Icon, t, s, c }, i) => (
-          <div
-            key={t}
-            className={`flex items-center gap-3 p-3 sm:p-4 ${i % 2 === 1 ? 'border-r' : ''} ${i > 1 ? 'border-t lg:border-t-0' : ''} ${
-              i === 2 ? 'lg:border-r' : ''
-            }`}
-          >
-            <span className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center shrink-0 ${c}`}>
-              <Icon className="w-5 h-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[13px] sm:text-sm font-extrabold text-ink leading-tight">{t}</span>
-              <span className="block text-[11px] sm:text-xs text-steel mt-0.5">{s}</span>
-            </span>
-          </div>
-        ))}
-      </div>
 
       {/* Category tiles — "كل أساسيات بيتك" */}
       {tiles.length > 0 && (

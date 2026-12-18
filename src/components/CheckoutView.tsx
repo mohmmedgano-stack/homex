@@ -5,7 +5,7 @@ import { useStore } from '../context/StoreContext';
 import { CustomerDetails, Order } from '../types';
 import { EGYPT_GOVERNORATES, isEgyptMobile, isFullName, normalizePhone } from '../data/governorates';
 import { getGift, clearGift } from '../lib/gift';
-import { Gift as GiftIcon, ChevronDown, X } from 'lucide-react';
+import { Gift as GiftIcon, ChevronDown, X, RotateCcw } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { 
   ArrowRight, 
@@ -460,6 +460,12 @@ export const CheckoutView: React.FC = () => {
                 </div>
               </div>
 
+              {/* Reassurance just before the last step */}
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[13px] font-bold text-slate-600">
+                <span className="inline-flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-emerald-600" /> ضمان على الجهاز</span>
+                <span className="inline-flex items-center gap-1.5"><RotateCcw className="w-4 h-4 text-amber-600" /> استبدال لو فيه عيب</span>
+                {form.paymentMethod === 'cod' && <span className="inline-flex items-center gap-1.5"><Banknote className="w-4 h-4 text-slate-700" /> تدفع لما تستلم</span>}
+              </div>
               {/* Submit CTA: stays on screen while they fill the form (phones), with the final total on it */}
               <div className="sticky bottom-0 z-10 -mx-6 sm:-mx-8 px-6 sm:px-8 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-slate-100 lg:static lg:mx-0 lg:px-0 lg:border-0 lg:bg-transparent lg:pb-0">
               <button
