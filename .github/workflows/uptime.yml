@@ -15,7 +15,8 @@ jobs:
         run: |
           check() {
             for i in 1 2 3; do
-              code=$(curl -s -o /tmp/body -w "%{http_code}" --max-time 20 "$1")
+              # "|| true": a timed-out try (curl exit 28) must lead to the next try, not end the whole check
+              code=$(curl -s -o /tmp/body -w "%{http_code}" --connect-timeout 10 --max-time 30 "$1") || true
               if [ "$code" = "200" ] && grep -q "$2" /tmp/body; then echo "OK  $1"; return 0; fi
               echo "try $i: $code $1"; sleep 20
             done
