@@ -80,7 +80,7 @@ export const CartDrawer: React.FC = () => {
                 <div className="flex items-center justify-between font-medium">
                   <span className="flex items-center gap-1.5">
                     <Truck className="w-4 h-4 text-amber-700" />
-                    أضف بـ <strong className="font-mono">{remainingForFreeShipping.toLocaleString()} ج.م</strong> إضافية للشحن المجاني!
+                    أضف بـ <strong className="font-mono">{remainingForFreeShipping.toLocaleString('en-US')} ج.م</strong> إضافية للشحن المجاني!
                   </span>
                   <span>%{Math.round(progressToFreeShipping)}</span>
                 </div>
@@ -153,7 +153,7 @@ export const CartDrawer: React.FC = () => {
                     <div className="flex items-center justify-between pt-1">
                       <div className="flex items-baseline gap-1">
                         <span className="text-sm font-extrabold text-slate-900 font-mono">
-                          {(item.product.price * item.quantity).toLocaleString()}
+                          {(item.product.price * item.quantity).toLocaleString('en-US')}
                         </span>
                         <span className="text-[10px] font-bold text-slate-500">ج.م</span>
                       </div>
@@ -192,12 +192,12 @@ export const CartDrawer: React.FC = () => {
               <div className="space-y-1.5 text-xs text-slate-600 pt-1">
                 <div className="flex justify-between">
                   <span>إجمالي المنتجات:</span>
-                  <span className="font-mono font-bold">{cartTotal.toLocaleString()} ج.م</span>
+                  <span className="font-mono font-bold">{cartTotal.toLocaleString('en-US')} ج.م</span>
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
                     <span>خصم الكوبون:</span>
-                    <span className="font-mono">- {discountAmount.toLocaleString()} ج.م</span>
+                    <span className="font-mono">- {discountAmount.toLocaleString('en-US')} ج.م</span>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -208,7 +208,7 @@ export const CartDrawer: React.FC = () => {
                 </div>
                 <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
                   <span>المبلغ الإجمالي:</span>
-                  <span className="font-mono text-amber-600">{finalTotal.toLocaleString()} ج.م</span>
+                  <span className="font-mono text-amber-600">{finalTotal.toLocaleString('en-US')} ج.م</span>
                 </div>
               </div>
 

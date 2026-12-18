@@ -261,8 +261,8 @@ export const ProductPage: React.FC<{ product: Product; onBack: () => void }> = (
             ) : (
               <div className="flex items-center gap-2">
                 <QtyBox q={quantity} max={product.stock} set={setQuantity} />
+                <button onClick={buyNow} className="flex-[2] h-12 rounded-xl btn-gold font-extrabold">اطلب دلوقتي</button>
                 <button onClick={add} className="flex-1 h-12 rounded-xl border-2 border-ink text-ink font-extrabold flex items-center justify-center gap-1.5"><ShoppingBag className="w-4 h-4" /> أضف للسلة</button>
-                <button onClick={buyNow} className="flex-1 h-12 rounded-xl btn-gold font-extrabold">اطلب دلوقتي</button>
               </div>
             )}
             {waNum && (
@@ -537,8 +537,8 @@ const PhoneProduct: React.FC<{
         ) : (
           <div className="flex items-center gap-3">
             {p.waNum && <button onClick={p.orderOnWhatsApp} className="w-14 h-14 shrink-0 rounded-full bg-[#25D366] text-white flex items-center justify-center" aria-label="اطلب على الواتساب"><FaWhatsapp className="w-7 h-7" /></button>}
-            <button onClick={p.buyNow} className="flex-1 min-w-0 h-14 rounded-full border-[1.5px] border-ink/25 text-ink text-[17px] font-bold">اشتري دلوقتي</button>
-            <button onClick={p.add} className="flex-1 min-w-0 h-14 rounded-full btn-gold text-[17px] font-extrabold flex items-center justify-center gap-1.5"><ShoppingBag className="w-5 h-5" /> أضف للسلة</button>
+            <button onClick={p.add} className="w-14 h-14 shrink-0 rounded-full border-[1.5px] border-ink/25 text-ink flex items-center justify-center" aria-label="أضف للسلة"><ShoppingBag className="w-6 h-6" /></button>
+            <button onClick={p.buyNow} className="flex-1 min-w-0 h-14 rounded-full btn-gold text-[18px] font-extrabold">اطلب دلوقتي</button>
           </div>
         )}
       </div>, document.body)}

@@ -209,6 +209,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* Phone product page (ProductPage → PhoneProduct): full-screen like an app — no store header or bottom nav */
 @media (max-width: 767px) {
   body.pp-phone .store-header, body.pp-phone .store-floatbar, body.pp-phone .mobile-bottom-nav { display: none !important; }
+  body.co-page .store-floatbar, body.co-page .mobile-bottom-nav { display: none !important; }
 }
 
 /* Admin: page background matches the backdrop's darkest corner, so nothing white shows at the edges */

@@ -3,9 +3,9 @@ import { OrderPage } from './OrderPage';
 import { api, cartToken } from '../lib/api';
 import { useStore } from '../context/StoreContext';
 import { CustomerDetails, Order } from '../types';
-import { EGYPT_GOVERNORATES, isEgyptMobile, isTripleName, normalizePhone } from '../data/governorates';
+import { EGYPT_GOVERNORATES, isEgyptMobile, isFullName, normalizePhone } from '../data/governorates';
 import { getGift, clearGift } from '../lib/gift';
-import { Gift as GiftIcon } from 'lucide-react';
+import { Gift as GiftIcon, ChevronDown, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { 
   ArrowRight, 
@@ -37,29 +37,37 @@ export const CheckoutView: React.FC = () => {
   const [gift, setGiftState] = useState(getGift);
   const [toBride, setToBride] = useState(true);
   const giftToBride = !!gift && toBride;
-  const [form, setForm] = useState<CustomerDetails>({
-    name: '',
-    phone: '',
-    altPhone: '',
-    email: '',
-    city: '',
-    address: '',
-    notes: '',
-    paymentMethod: 'cod'
+  // The customer's details from their last order on this phone, so ordering again takes two taps
+  const SAVED_KEY = 'homex_customer';
+  const blank: CustomerDetails = { name: '', phone: '', altPhone: '', email: '', city: '', address: '', notes: '', paymentMethod: 'cod' };
+  const [saved, setSaved] = useState<Partial<CustomerDetails> | null>(() => {
+    try { const v = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null'); return v && v.phone ? v : null; } catch { return null; }
   });
+  const [form, setForm] = useState<CustomerDetails>(() => ({ ...blank, ...(saved || {}), notes: '', paymentMethod: 'cod' }));
+  const forgetMe = () => {
+    try { localStorage.removeItem(SAVED_KEY); } catch { /* ignore */ }
+    setSaved(null); setForm({ ...blank });
+  };
+  // extra fields (second phone, email, notes, coupon) stay folded so the form looks short
+  const [moreOpen, setMoreOpen] = useState(() => { try { return !!(saved?.altPhone || saved?.email || localStorage.getItem('homex_coupon')); } catch { return false; } });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // On the checkout page the floating bottom nav would sit on top of the order button: hide it here
   React.useEffect(() => {
-    // pick the first method the store offers (card when connected, else cash)
-    if (settings.pay_card === '1' && form.paymentMethod === 'cod') setForm((f) => ({ ...f, paymentMethod: 'card' }));
-  }, [settings.pay_card]);
+    document.body.classList.add('co-page');
+    return () => document.body.classList.remove('co-page');
+  }, []);
+  React.useEffect(() => {
+    // cash on delivery is the default (what most customers trust); fall back only if the store turned it off
+    if (settings.pay_cod === '0' && form.paymentMethod === 'cod') setForm((f) => ({ ...f, paymentMethod: settings.pay_card === '1' ? 'card' : settings.pay_vodafone ? 'vodafone' as any : 'instapay' as any }));
+  }, [settings.pay_cod, settings.pay_card]);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
 
   const freeOver = Number(settings.free_shipping_over) || 0;
   const shippingFee = freeOver > 0 && cartTotal >= freeOver ? 0 : Number(settings.shipping_fee) || 0;
   const payOptions = [
-    settings.pay_card === '1' && { id: 'card' as const, title: 'فيزا / ماستركارد', sub: 'دفع آمن أونلاين، هتتحول لصفحة الدفع' },
     settings.pay_cod !== '0' && { id: 'cod' as const, title: 'الدفع عند الاستلام', sub: 'كاش للمندوب وقت ما تستلم' },
+    settings.pay_card === '1' && { id: 'card' as const, title: 'فيزا / ماستركارد', sub: 'دفع آمن أونلاين، هتتحول لصفحة الدفع' },
     settings.pay_vodafone && { id: 'vodafone' as const, title: 'فودافون كاش', sub: `حوّل على ${settings.pay_vodafone}` },
     settings.pay_instapay && { id: 'instapay' as const, title: 'إنستاباي', sub: `حوّل على ${settings.pay_instapay}` },
   ].filter(Boolean) as { id: 'cod' | 'vodafone' | 'instapay'; title: string; sub: string }[];
@@ -98,8 +106,8 @@ export const CheckoutView: React.FC = () => {
   const handleSubmitOrder = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!isTripleName(form.name)) {
-      showToast('اكتب اسمك ثلاثي (الاسم واسم الأب والجد)', 'error');
+    if (!isFullName(form.name)) {
+      showToast('اكتب اسمك واسم والدك', 'error');
       return;
     }
     if (!isEgyptMobile(form.phone)) {
@@ -133,6 +141,10 @@ export const CheckoutView: React.FC = () => {
 
     submitOrder({ ...form, ...({ registry: gift?.code || '', toRegistry: giftToBride } as any), couponCode: coupon?.code || '', name: form.name.trim().replace(/\s+/g, ' '), phone: normalizePhone(form.phone), altPhone: form.altPhone ? normalizePhone(form.altPhone) : '' }).then((order) => {
       setCompletedOrder(order);
+      try {
+        const { name, phone, altPhone, email, city, address } = form;
+        if (!giftToBride) localStorage.setItem(SAVED_KEY, JSON.stringify({ name: name.trim(), phone: normalizePhone(phone), altPhone, email, city, address }));
+      } catch { /* ignore */ }
       if (gift) clearGift();
       try { localStorage.removeItem('homex_coupon'); } catch { /* ignore */ }
       try { history.replaceState(null, '', `/o/${order.id}?t=${(order as any).token || ''}`); } catch { /* ignore */ }
@@ -161,7 +173,7 @@ export const CheckoutView: React.FC = () => {
   };
 
   const handleWhatsAppShare = (order: Order) => {
-    const text = `مرحباً، أود تأكيد طلبي من HOMEX:\nرقم الطلب: ${order.id}\nالاسم: ${order.customer.name}\nالهاتف: ${order.customer.phone}\nالعنوان: ${order.customer.city} - ${order.customer.address}\nإجمالي الطلب: ${order.total.toLocaleString()} ج.م`;
+    const text = `مرحباً، أود تأكيد طلبي من HOMEX:\nرقم الطلب: ${order.id}\nالاسم: ${order.customer.name}\nالهاتف: ${order.customer.phone}\nالعنوان: ${order.customer.city} - ${order.customer.address}\nإجمالي الطلب: ${order.total.toLocaleString('en-US')} ج.م`;
     const num = (settings.whatsapp || settings.phone || '').replace(/\D/g, '').replace(/^0/, '20');
     const url = `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');
@@ -243,28 +255,47 @@ export const CheckoutView: React.FC = () => {
               </div>
             )}
 
+            {/* What they're ordering, on phones (the full summary sits below the form there) */}
+            <div className="lg:hidden mb-5 rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+              {cart.map((item) => (
+                <div key={item.key || item.product.id} className="flex items-center gap-3">
+                  <img src={item.product.image} alt="" className="w-12 h-12 rounded-xl object-cover bg-white shrink-0" />
+                  <p className="flex-1 min-w-0 text-sm font-bold text-slate-800 line-clamp-2">{item.product.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</p>
+                  <span className="font-mono font-bold text-sm text-slate-900 whitespace-nowrap">{(item.product.price * item.quantity).toLocaleString('en-US')} ج.م</span>
+                </div>
+              ))}
+              <p className="text-xs text-slate-600 border-t border-slate-200 pt-2 flex justify-between">
+                <span>الشحن</span><span className="font-bold">{shipping === 0 ? 'مجاني' : `${shipping} ج.م`}</span>
+              </p>
+            </div>
+            {saved && (
+              <div className="mb-5 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center justify-between gap-3">
+                <p className="text-sm text-emerald-900"><b>أهلاً {String(saved.name || '').split(' ')[0]}</b>، بياناتك من آخر طلب جاهزة. راجعها واطلب على طول.</p>
+                <button type="button" onClick={forgetMe} className="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline"><X className="w-3.5 h-3.5" /> مش أنا</button>
+              </div>
+            )}
             <form onSubmit={handleSubmitOrder} className="space-y-4">
               
               {/* Name */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  الاسم ثلاثي <span className="text-rose-500">*</span>
+                <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                  الاسم <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="مثال: أحمد محمد علي"
+                  placeholder="مثال: أحمد محمد"
                   autoComplete="name"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full bg-slate-50 text-slate-900 text-sm rounded-xl px-4 py-3 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white"
+                  className="w-full bg-slate-50 text-slate-900 text-base rounded-xl px-4 py-3.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white"
                 />
               </div>
 
-              {/* Phone & Alt Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Phone */}
+              <div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-sm font-bold text-slate-700 mb-1.5">
                     رقم الهاتف المحمول <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -275,19 +306,7 @@ export const CheckoutView: React.FC = () => {
                     placeholder="01012345678"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    className="w-full bg-slate-50 text-slate-900 text-sm rounded-xl px-4 py-3 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    رقم هاتف إضافي / واتساب (اختياري)
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="01123456789"
-                    value={form.altPhone}
-                    onChange={(e) => setForm({ ...form, altPhone: e.target.value })}
-                    className="w-full bg-slate-50 text-slate-900 text-sm rounded-xl px-4 py-3 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white font-mono"
+                    className="w-full bg-slate-50 text-slate-900 text-base rounded-xl px-4 py-3.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white font-mono"
                   />
                 </div>
               </div>
@@ -296,33 +315,16 @@ export const CheckoutView: React.FC = () => {
               <input id="hp-website" name="website" type="text" tabIndex={-1} autoComplete="off" aria-hidden="true"
                 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', opacity: 0, pointerEvents: 'none' }} defaultValue="" />
 
-              {/* Email (optional) — for the order confirmation */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  الإيميل <span className="text-slate-400 font-normal">(اختياري — هيوصلك عليه تأكيد الطلب وتفاصيله)</span>
-                </label>
-                <input
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  dir="ltr"
-                  placeholder="name@gmail.com"
-                  value={form.email || ''}
-                  onChange={(e) => setForm({ ...form, email: e.target.value.trim() })}
-                  className="w-full bg-slate-50 text-slate-900 text-sm rounded-xl px-4 py-3 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white text-left"
-                />
-              </div>
-
               {/* Governorate / City (not needed when the gift goes to the bride's saved address) */}
               {!giftToBride && (<>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-bold text-slate-700 mb-1.5">
                   المحافظة <span className="text-rose-500">*</span>
                 </label>
                 <select
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  className="w-full bg-slate-50 text-slate-900 text-sm rounded-xl px-4 py-3 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white"
+                  className="w-full bg-slate-50 text-slate-900 text-base rounded-xl px-4 py-3.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white"
                 >
                   <option value="" disabled>اختار المحافظة</option>
                   {EGYPT_GOVERNORATES.map(gov => (
@@ -333,7 +335,7 @@ export const CheckoutView: React.FC = () => {
 
               {/* Detailed Address */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-bold text-slate-700 mb-1.5">
                   العنوان بالتفصيل (اسم الشارع، رقم العقار، الدور، الشقة) <span className="text-rose-500">*</span>
                 </label>
                 <textarea
@@ -348,18 +350,84 @@ export const CheckoutView: React.FC = () => {
 
               </>)}
 
+              {/* Optional extras, folded so the form looks short */}
+              <div className="rounded-2xl border border-slate-200">
+                <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}
+                  className="w-full flex items-center justify-between gap-2 px-4 py-3.5 text-sm font-bold text-slate-700">
+                  <span>عايز تضيف رقم تاني، إيميل، ملاحظة أو كود خصم؟</span>
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {moreOpen && (
+                  <div className="px-4 pb-4 space-y-4 border-t border-slate-100 pt-4">
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                        رقم هاتف إضافي / واتساب (اختياري)
+                      </label>
+                      <input
+                        type="tel"
+                        placeholder="01123456789"
+                        value={form.altPhone}
+                        onChange={(e) => setForm({ ...form, altPhone: e.target.value })}
+                        className="w-full bg-slate-50 text-slate-900 text-base rounded-xl px-4 py-3.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white font-mono"
+                      />
+                    </div>
+              {/* Email (optional) — for the order confirmation */}
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                        الإيميل <span className="text-slate-400 font-normal">(اختياري — هيوصلك عليه تأكيد الطلب وتفاصيله)</span>
+                      </label>
+                      <input
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        dir="ltr"
+                        placeholder="name@gmail.com"
+                        value={form.email || ''}
+                        onChange={(e) => setForm({ ...form, email: e.target.value.trim() })}
+                        className="w-full bg-slate-50 text-slate-900 text-base rounded-xl px-4 py-3.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white text-left"
+                      />
+                    </div>
+
               {/* Delivery notes */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  ملاحظات أو مواعيد مفضلة للتوصيل (اختياري)
-                </label>
-                <input
-                  type="text"
-                  placeholder="مثال: التوصيل بعد الساعة 3 عصراً، أو الاتصال مسبقاً"
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  className="w-full bg-slate-50 text-slate-900 text-sm rounded-xl px-4 py-2.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white"
-                />
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                        ملاحظات أو مواعيد مفضلة للتوصيل (اختياري)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="مثال: التوصيل بعد الساعة 3 عصراً، أو الاتصال مسبقاً"
+                        value={form.notes}
+                        onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                        className="w-full bg-slate-50 text-slate-900 text-base rounded-xl px-4 py-3.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="lg:hidden">
+            {/* Coupon */}
+                      <div className="">
+                        {coupon ? (
+                          <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5 text-sm">
+                            <span className="font-bold text-emerald-800">✓ {coupon.label} <span dir="ltr" className="font-mono">({coupon.code})</span></span>
+                            <button type="button" onClick={removeCoupon} className="text-xs text-slate-500 underline">شيل الكود</button>
+                          </div>
+                        ) : (
+                          <>
+                            <label htmlFor="coupon" className="block text-sm font-bold text-slate-700 mb-1.5">عندك كود خصم؟</label>
+                            <div className="flex gap-2">
+                              <input id="coupon-m" dir="ltr" value={couponInput} onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr(''); }}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } }}
+                                placeholder="CODE" className="flex-1 min-w-0 bg-slate-50 text-slate-900 rounded-xl px-3 py-2.5 border border-slate-200 focus:outline-hidden focus:border-amber-500 font-mono uppercase" />
+                              <button type="button" onClick={() => applyCoupon()} disabled={!couponInput.trim() || couponBusy}
+                                className="shrink-0 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold disabled:opacity-40">{couponBusy ? '...' : 'طبّق'}</button>
+                            </div>
+                            {couponErr && <p className="text-xs text-red-600 mt-1.5">{couponErr}</p>}
+                          </>
+                        )}
+                      </div>
+
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Payment Method Selector */}
@@ -392,21 +460,23 @@ export const CheckoutView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Submit CTA */}
+              {/* Submit CTA: stays on screen while they fill the form (phones), with the final total on it */}
+              <div className="sticky bottom-0 z-10 -mx-6 sm:-mx-8 px-6 sm:px-8 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-slate-100 lg:static lg:mx-0 lg:px-0 lg:border-0 lg:bg-transparent lg:pb-0">
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-4 bg-amber-500 hover:bg-amber-400 active:scale-98 text-slate-950 font-black rounded-2xl shadow-xl shadow-amber-500/20 transition-all flex items-center justify-center gap-2 text-base mt-4 disabled:opacity-50"
+                className="w-full py-4 bg-amber-500 hover:bg-amber-400 active:scale-98 text-slate-950 font-black rounded-2xl shadow-xl shadow-amber-500/20 transition-all flex items-center justify-center gap-2 text-lg disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <span>{form.paymentMethod === 'card' ? 'بنحوّلك لصفحة الدفع...' : 'جاري تأكيد وتسجيل الطلب...'}</span>
                 ) : (
                   <>
-                    <span>{form.paymentMethod === 'card' ? 'ادفع' : 'تأكيد الطلب'} ({finalTotal.toLocaleString()} ج.م)</span>
+                    <span>{form.paymentMethod === 'card' ? 'ادفع' : 'تأكيد الطلب'} ({finalTotal.toLocaleString('en-US')} ج.م)</span>
                     <ArrowLeft className="w-5 h-5" />
                   </>
                 )}
               </button>
+              </div>
 
               <p className="text-[11px] text-slate-500 text-center leading-relaxed">
                 بتأكيد الطلب انت موافق على <a href="/p/terms" target="_blank" className="underline">الشروط والأحكام</a> و<a href="/p/returns" target="_blank" className="underline">سياسة الاسترجاع</a> و<a href="/p/privacy" target="_blank" className="underline">سياسة الخصوصية</a>.
@@ -435,11 +505,11 @@ export const CheckoutView: React.FC = () => {
                   <div className="flex-1">
                     <p className="font-bold text-slate-800 line-clamp-1">{item.product.name}</p>
                     <p className="text-[11px] text-slate-500 font-mono">
-                      {item.product.price.toLocaleString()} ج.م × {item.quantity}
+                      {item.product.price.toLocaleString('en-US')} ج.م × {item.quantity}
                     </p>
                   </div>
                   <span className="font-mono font-bold text-slate-900">
-                    {(item.product.price * item.quantity).toLocaleString()} ج.م
+                    {(item.product.price * item.quantity).toLocaleString('en-US')} ج.م
                   </span>
                 </div>
               ))}
@@ -454,7 +524,7 @@ export const CheckoutView: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <label htmlFor="coupon" className="block text-xs font-bold text-slate-700 mb-1.5">عندك كود خصم؟</label>
+                  <label htmlFor="coupon" className="block text-sm font-bold text-slate-700 mb-1.5">عندك كود خصم؟</label>
                   <div className="flex gap-2">
                     <input id="coupon" dir="ltr" value={couponInput} onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr(''); }}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } }}
@@ -471,12 +541,12 @@ export const CheckoutView: React.FC = () => {
             <div className="pt-4 border-t border-slate-200 space-y-2 text-xs text-slate-600">
               <div className="flex justify-between">
                 <span>المجموع الفرعي:</span>
-                <span className="font-mono font-bold">{cartTotal.toLocaleString()} ج.م</span>
+                <span className="font-mono font-bold">{cartTotal.toLocaleString('en-US')} ج.م</span>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-bold">
                   <span>خصم ({coupon!.code}):</span>
-                  <span className="font-mono">- {discount.toLocaleString()} ج.م</span>
+                  <span className="font-mono">- {discount.toLocaleString('en-US')} ج.م</span>
                 </div>
               )}
               <div className="flex justify-between">
@@ -487,7 +557,7 @@ export const CheckoutView: React.FC = () => {
               </div>
               <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
                 <span>الإجمالي النهائي:</span>
-                <span className="font-mono text-amber-600">{finalTotal.toLocaleString()} ج.م</span>
+                <span className="font-mono text-amber-600">{finalTotal.toLocaleString('en-US')} ج.م</span>
               </div>
             </div>
 

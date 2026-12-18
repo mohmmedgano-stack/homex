@@ -342,8 +342,6 @@ const StoreContent: React.FC = () => {
             <>
               <HeroBanner />
 
-              <FinderBanner onOpen={() => setFinderOpen(true)} />
-
               {rails.map((rail) =>
                 rail.items.length === 0 ? null : (
                   <section key={rail.title} data-reveal>
@@ -364,32 +362,6 @@ const StoreContent: React.FC = () => {
                 )
               )}
 
-              <RegistryBanner />
-
-              <DealersSection />
-
-              {/* Brands */}
-              {brands.length > 0 && (
-              <section data-reveal className="bg-white rounded-xl border border-line p-4 sm:p-6">
-                <SplitWords as="h2" onScroll className="block text-lg sm:text-xl font-extrabold text-ink mb-4" text="أشهر الماركات" />
-                <div className="flex gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar">
-                  {brands.map((b) => (
-                    <button
-                      key={b}
-                      onClick={() => {
-                        setSelectedBrand(b);
-                        requestAnimationFrame(() => document.getElementById('appliances-catalog-section')?.scrollIntoView({ behavior: 'smooth' }));
-                      }}
-                      className={`shrink-0 h-14 sm:h-16 px-5 sm:px-7 rounded-xl border-2 font-extrabold text-sm sm:text-base transition-colors ${
-                        selectedBrand === b ? 'border-gold bg-amber-50 text-ink' : 'border-line text-ink hover:border-gold'
-                      }`}
-                    >
-                      {b.replace(/\s*\(.*?\)\s*/g, '')}
-                    </button>
-                  ))}
-                </div>
-              </section>
-              )}
             </>
           )}
 
@@ -451,6 +423,39 @@ const StoreContent: React.FC = () => {
               </div>
             )}
           </section>
+          {/* Extras come after the products: a customer who came to buy sees the devices first */}
+          {!searchQuery && selectedCategory === 'all' && (
+            <>
+              <FinderBanner onOpen={() => setFinderOpen(true)} />
+
+              <RegistryBanner />
+
+              <DealersSection />
+
+              {/* Brands */}
+              {brands.length > 0 && (
+              <section data-reveal className="bg-white rounded-xl border border-line p-4 sm:p-6">
+                <SplitWords as="h2" onScroll className="block text-lg sm:text-xl font-extrabold text-ink mb-4" text="أشهر الماركات" />
+                <div className="flex gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar">
+                  {brands.map((b) => (
+                    <button
+                      key={b}
+                      onClick={() => {
+                        setSelectedBrand(b);
+                        requestAnimationFrame(() => document.getElementById('appliances-catalog-section')?.scrollIntoView({ behavior: 'smooth' }));
+                      }}
+                      className={`shrink-0 h-14 sm:h-16 px-5 sm:px-7 rounded-xl border-2 font-extrabold text-sm sm:text-base transition-colors ${
+                        selectedBrand === b ? 'border-gold bg-amber-50 text-ink' : 'border-line text-ink hover:border-gold'
+                      }`}
+                    >
+                      {b.replace(/\s*\(.*?\)\s*/g, '')}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              )}
+            </>
+          )}
         </main>
       )}
 

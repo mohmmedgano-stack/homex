@@ -17,4 +17,4 @@ export const normalizePhone = (v: string) =>
 export const isEgyptMobile = (v: string) => /^01[0125]\d{8}$/.test(normalizePhone(v));
 
 // At least three words of two letters or more
-export const isTripleName = (v: string) => v.trim().split(/\s+/).filter((w) => w.length >= 2).length >= 3;
+export const isFullName = (v: string) => v.trim().split(/\s+/).filter((w) => w.length >= 2).length >= 2;

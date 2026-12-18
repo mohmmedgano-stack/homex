@@ -12,7 +12,7 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, compact }) => {
-  const { addToCart, cart, isWishlisted, toggleWishlist, isInCompare, toggleCompare, setSelectedProduct } = useStore();
+  const { addToCart, setCurrentView, cart, isWishlisted, toggleWishlist, isInCompare, toggleCompare, setSelectedProduct } = useStore();
 
   const cartItem = cart.find((item) => item.product.id === product.id);
   const isWished = isWishlisted(product.id);
@@ -107,20 +107,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact }) =>
             <button disabled className="w-full h-10 rounded-lg bg-shelf text-steel text-sm font-bold cursor-not-allowed">
               غير متوفر
             </button>
-          ) : cartItem ? (
-            <button
-              onClick={() => addToCart(product, 1)}
-              className="w-full h-10 rounded-lg bg-save text-white text-[13px] sm:text-sm font-bold flex items-center justify-center gap-1.5"
-            >
-              <Check className="w-4 h-4" /> في السلة ({cartItem.quantity})
-            </button>
           ) : (
-            <button
-              onClick={() => addToCart(product, 1)}
-              className="btn-gold w-full h-10 rounded-lg text-[13px] sm:text-sm font-extrabold flex items-center justify-center gap-1.5"
-            >
-              <ShoppingCart className="w-4 h-4" /> أضف للسلة
-            </button>
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => { if (!cartItem) addToCart(product, 1); setCurrentView('checkout'); }}
+                className="btn-gold flex-1 min-w-0 h-10 rounded-lg text-sm sm:text-[15px] font-extrabold"
+              >
+                اطلب
+              </button>
+              <button
+                onClick={() => addToCart(product, 1)}
+                aria-label={cartItem ? `في السلة (${cartItem.quantity})، ضيف واحد كمان` : 'أضف للسلة'}
+                className={`relative w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${cartItem ? 'bg-save text-white' : 'border border-line text-ink'}`}
+              >
+                {cartItem ? <Check className="w-4 h-4" /> : <ShoppingCart className="w-4 h-4" />}
+                {cartItem && cartItem.quantity > 1 && <span className="absolute -top-1.5 -left-1.5 min-w-4 h-4 px-1 rounded-full bg-ink text-white text-[10px] font-bold leading-4">{cartItem.quantity}</span>}
+              </button>
+            </div>
           )}
         </div>
       </div>

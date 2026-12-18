@@ -1093,7 +1093,7 @@ function create_order(array $b): array {
     $email = strtolower(str($c['email'] ?? '', 120));
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ApiError('الإيميل مكتوب غلط');
     $words = array_filter(explode(' ', $name), fn($w) => mb_strlen($w) >= 2);
-    if (count($words) < 3) throw new ApiError('اكتب الاسم ثلاثي');
+    if (count($words) < 2) throw new ApiError('اكتب اسمك واسم والدك');
     if ($phone === null) throw new ApiError('رقم الموبايل لازم يكون رقم مصري صحيح من 11 رقم');
     if ($alt === null) throw new ApiError('رقم الموبايل الإضافي مش صحيح');
     // a gift for a bride's list: optionally delivered to her saved address (the buyer never sees it)
