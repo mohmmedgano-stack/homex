@@ -116,7 +116,7 @@ const Slider: React.FC<{ slides: Slide[] }> = ({ slides }) => {
 
   return (
     <div
-      className="relative rounded-2xl overflow-hidden bg-ink aspect-[3/2] sm:aspect-[3/1] select-none"
+      className="relative rounded-2xl overflow-hidden bg-ink aspect-[2/1] sm:aspect-[3/1] select-none"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; setPaused(true); }}
@@ -168,16 +168,16 @@ const Slider: React.FC<{ slides: Slide[] }> = ({ slides }) => {
 const BrandSlide: React.FC<{ settings: any; onShop: () => void }> = ({ settings, onShop }) => (
   <div className="absolute inset-0 bg-gradient-to-l from-[#131518] via-[#1c1f24] to-[#3a414c] text-white flex items-center">
     <GlowBlobs />
-    <ApplianceArt className="absolute left-1 sm:left-6 lg:left-12 bottom-8 sm:bottom-5 w-[44%] sm:w-[46%] lg:w-[42%] max-h-[78%] sm:max-h-[86%]" />
+    <ApplianceArt className="absolute left-1 sm:left-6 lg:left-12 bottom-6 sm:bottom-5 w-[42%] sm:w-[46%] lg:w-[42%] max-h-[78%] sm:max-h-[86%]" />
     <div className="relative px-4 min-[400px]:px-5 sm:px-12 space-y-2 min-[400px]:space-y-2.5 sm:space-y-5 w-[58%] sm:w-[54%] lg:max-w-2xl">
-      <img src={settings.logo || '/logo.webp'} width={600} height={167} alt={settings.store_name} className="h-6 min-[400px]:h-7 sm:h-10 lg:h-12 w-auto" />
+      <img src={settings.logo || '/logo.webp'} width={600} height={167} alt={settings.store_name} className="hidden sm:block h-10 lg:h-12 w-auto" />
       <SplitWords
         as="h2"
         delay={0.15}
         className="block text-base min-[400px]:text-xl sm:text-3xl lg:text-4xl font-extrabold leading-snug"
         text={settings.brand_title || 'أجهزة بيتك بضمان حقيقي، وسعر يريحك'}
       />
-      <p className="text-[11px] min-[400px]:text-sm sm:text-base lg:text-lg text-white/80 leading-relaxed">
+      <p className="hidden sm:block text-base lg:text-lg text-white/80 leading-relaxed">
         {settings.brand_subtitle || 'شحن لكل محافظات مصر، وضمان ومراكز صيانة معتمدة'}
       </p>
       <Magnet strength={0.35}>
